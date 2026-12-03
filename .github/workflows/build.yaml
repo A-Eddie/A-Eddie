@@ -1,0 +1,72 @@
+name: README build
+
+on:
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: "0 4 * * *"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Validate configuration and input files
+        env:
+          ACCESS_TOKEN: ${{ secrets.ACCESS_TOKEN }}
+          USER_NAME: ${{ secrets.USER_NAME }}
+        run: |
+          if [[ -z "$ACCESS_TOKEN" ]]; then
+            echo "::error::Configure the ACCESS_TOKEN repository secret."
+            exit 1
+          fi
+          if [[ -z "$USER_NAME" ]]; then
+            echo "::error::Configure the USER_NAME repository secret."
+            exit 1
+          fi
+          for file in dark_mode.svg light_mode.svg; do
+            if [[ ! -f "$file" ]]; then
+              echo "::error::Required input file is missing: $file"
+              exit 1
+            fi
+          done
+          if [[ "$USER_NAME" == "A-Eddie" && ! -f cache/repository_archive.txt ]]; then
+            echo "::error::Add cache/repository_archive.txt to include deleted-repository history for A-Eddie."
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Update profile cards
+        env:
+          ACCESS_TOKEN: ${{ secrets.ACCESS_TOKEN }}
+          USER_NAME: ${{ secrets.USER_NAME }}
+        run: python today.py
+
+      - name: Commit generated files
+        run: |
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git add dark_mode.svg light_mode.svg cache/
+          if git diff --cached --quiet; then
+            echo "No generated changes to commit."
+          else
+            git commit -m "Update profile cards"
+            git push
+          fi
